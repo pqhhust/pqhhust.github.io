@@ -381,10 +381,62 @@
       </div>
     </div>
 
-    <!-- Visitor map -->
+    <!-- Visitor globe: countries are counted by Flag Counter (hidden image below);
+         visitors/visitors.json is refreshed every 6 hours by .github/workflows/update-visitors.yml -->
     <div class="container" style="text-align: center; margin-top: 2em">
-      <a href="https://s05.flagcounter.com/more/NKZc" target="_blank"><img src="https://s05.flagcounter.com/count2/NKZc/bg_FFFFFF/txt_000000/border_CCCCCC/columns_2/maxflags_10/viewers_0/labels_1/pageviews_0/flags_0/percent_0/" alt="Flag Counter" border="0"></a>
+      <div id="visitor-globe" style="width: 100%; max-width: 420px; height: 420px; margin: 0 auto; cursor: grab"></div>
+      <p id="visitor-globe-caption" style="font-size: 0.85em; color: #888; margin-top: 0.25em"></p>
+      <img src="https://s05.flagcounter.com/count2/NKZc/bg_FFFFFF/txt_000000/border_CCCCCC/columns_2/maxflags_10/viewers_0/labels_1/pageviews_0/flags_0/percent_0/" alt="" width="1" height="1" style="position: absolute; opacity: 0; pointer-events: none">
     </div>
+    <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.27.2/dist/globe.gl.min.js"></script>
+    <script>
+      (function () {
+        var el = document.getElementById('visitor-globe');
+        if (!el || typeof Globe === 'undefined') return;
+        Promise.all([
+          fetch('visitors/countries.geojson').then(function (r) { return r.json(); }),
+          fetch('visitors/visitors.json', { cache: 'no-cache' }).then(function (r) { return r.json(); })
+        ]).then(function (res) {
+          var shapes = res[0].features, stats = res[1].countries || {};
+          var max = Math.max.apply(null, [1].concat(Object.keys(stats).map(function (k) { return stats[k].visitors; })));
+          function count(f) { var c = stats[f.properties.code]; return c ? c.visitors : 0; }
+          function fill(f) {
+            var n = count(f);
+            if (!n) return 'rgba(200, 210, 222, 0.9)';
+            var t = Math.log(1 + n) / Math.log(1 + max);           // 0..1, log scale
+            var l = Math.round(68 - 30 * t);                       // lighter for few visitors, deeper for many
+            return 'hsl(217, 71%, ' + l + '%)';
+          }
+          var size = el.clientWidth;
+          var globe = Globe()(el)
+            .width(size).height(size)
+            .backgroundColor('rgba(0,0,0,0)')
+            .showGlobe(true)
+            .showAtmosphere(true).atmosphereColor('#9fbfe8').atmosphereAltitude(0.15)
+            .polygonsData(shapes)
+            .polygonAltitude(function (f) { return count(f) ? 0.02 : 0.006; })
+            .polygonCapColor(fill)
+            .polygonSideColor(function () { return 'rgba(120, 140, 170, 0.25)'; })
+            .polygonStrokeColor(function () { return '#ffffff'; })
+            .polygonLabel(function (f) {
+              var n = count(f);
+              return '<div style="background:#fff;color:#333;padding:4px 8px;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.2);font-size:13px">'
+                + '<b>' + f.properties.name + '</b><br>' + (n ? n + (n === 1 ? ' visitor' : ' visitors') : 'no visitors yet') + '</div>';
+            })
+            .onPolygonHover(function (h) {
+              globe.polygonAltitude(function (f) { return f === h ? 0.05 : (count(f) ? 0.02 : 0.006); });
+            });
+          globe.globeMaterial().color.set('#f4f7fb');
+          var c = globe.controls();
+          c.autoRotate = true; c.autoRotateSpeed = 0.6; c.enableZoom = false;
+          globe.pointOfView({ lat: 30, lng: 20, altitude: 1.8 });
+          window.addEventListener('resize', function () { var w = el.clientWidth; globe.width(w).height(w); });
+          var n = Object.keys(stats).length, total = Object.keys(stats).reduce(function (a, k) { return a + stats[k].visitors; }, 0);
+          document.getElementById('visitor-globe-caption').textContent =
+            total + (total === 1 ? ' visitor' : ' visitors') + ' from ' + n + (n === 1 ? ' country' : ' countries') + ' · drag to rotate';
+        }).catch(function () { el.style.display = 'none'; });
+      })();
+    </script>
 
     <!-- Footer -->
     <footer class="container">
